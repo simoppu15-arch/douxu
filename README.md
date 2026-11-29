@@ -4,6 +4,8 @@
 
 ## 快速运行
 
+**Windows 普通用户推荐免安装版**：从 [Releases](https://github.com/simoppu15-arch/douxu/releases/latest) 下载带 `windows-x64.zip` 的文件，完整解压后双击“启动豆序.exe”。无需安装 Node.js，见 [免安装版说明](PORTABLE.md)。GitHub 的 Source code 压缩包是下面的源码运行方式。
+
 需要 **Node.js 24 或以上**。从 GitHub 下载并解压源码后，Windows 可双击 `启动豆序.cmd`；终端方式适用于 Windows、macOS 和 Linux：
 
 ```sh
@@ -13,7 +15,7 @@ npm start
 
 打开终端显示的 `http://127.0.0.1:4380`。首次安装依赖需要网络；安装完成后，核心制图、编辑、保存和所有格式的导出可离线使用。`DOUXU_PORT` 可以修改端口。
 
-已有 Node.js 的本机 AI Agent 也可直接按 `AGENTS.md` 安装和运行，无需申请本项目的服务账号或密钥。本项目不捆绑 Node.js 系统运行时；没有安装 Node.js 时，不能只打开 HTML 文件代替本地服务。
+已有 Node.js 的本机 AI Agent 也可直接按 `AGENTS.md` 安装和运行，无需申请本项目的服务账号或密钥。源码包不捆绑系统运行时，Windows免安装发行包另含运行时；不能只打开 HTML 文件代替本地服务。
 
 ## 保留的完整工作流
 

@@ -1,0 +1,1 @@
+These verbatim GNU license texts are redistributed for the unmodified native libraries in the Windows portable build. Retrieved from the SPDX license-list-data project at https://github.com/spdx/license-list-data/tree/main/text on 2026-11-30. Their original notices are preserved. They do not replace the Douxu application MIT license.

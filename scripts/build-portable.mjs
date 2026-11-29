@@ -1,0 +1,36 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import crypto from 'node:crypto';
+import {spawnSync} from 'node:child_process';
+import {fileURLToPath} from 'node:url';
+import {environment} from './environment.mjs';
+const root=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'..'),env=await environment(root);
+if(!process.execArgv.includes('--use-env-proxy')){const r=spawnSync(process.execPath,['--use-env-proxy',fileURLToPath(import.meta.url)],{cwd:root,env,stdio:'inherit',windowsHide:true});process.exit(r.status??1)}
+if(process.platform!=='win32'||process.arch!=='x64')throw Error('Build the Windows x64 portable package on Windows x64.');
+const version=JSON.parse(fs.readFileSync(path.join(root,'package.json'))).version,nodeVersion='v24.16.0';
+const name='douxu-'+version+'-windows-x64',dist=path.join(root,'dist'),stage=path.join(dist,name),app=path.join(stage,'app'),runtime=path.join(stage,'runtime');
+if(fs.existsSync(stage))throw Error('Build directory already exists. Move the previous build before rebuilding: '+stage);
+fs.mkdirSync(app,{recursive:true});fs.mkdirSync(runtime,{recursive:true});
+const run=(command,args)=>{const r=spawnSync(command,args,{cwd:root,env,windowsHide:true,encoding:'utf8',maxBuffer:4*1024*1024});if(r.status!==0)throw Error(r.stderr||r.stdout||'Build command failed');return r.stdout};
+const paths=run('git',['ls-files','-z']).split('\0').filter(Boolean);
+for(const file of paths){if(/^(?:data|runtime|node_modules|dist|\.cache|\.venv)\//.test(file)||/(?:^|\/)config\.json$|(?:^|\/)\.env(?:\..*)?$|\.(?:sqlite|onnx|pem|key)(?:-wal|-shm)?$/.test(file))throw Error('Private or generated file tracked: '+file);const dest=path.join(app,file);fs.mkdirSync(path.dirname(dest),{recursive:true});fs.copyFileSync(path.join(root,file),dest)}
+fs.cpSync(path.join(root,'node_modules'),path.join(app,'node_modules'),{recursive:true,filter:source=>!source.split(path.sep).some(x=>x==='.cache'||x==='.bin')});
+const get=async url=>{const r=await fetch(url,{signal:AbortSignal.timeout(180000)});if(!r.ok)throw Error('Download failed '+r.status+': '+url);return Buffer.from(await r.arrayBuffer())};
+const sums=(await get('https://nodejs.org/dist/'+nodeVersion+'/SHASUMS256.txt')).toString();
+const expected=sums.split('\n').map(x=>x.trim().split(/\s+/)).find(x=>x[1]==='win-x64/node.exe')?.[0];if(!expected)throw Error('Node official checksum unavailable');
+const hash=b=>crypto.createHash('sha256').update(b).digest('hex');let node=fs.readFileSync(process.execPath);
+if(hash(node)!==expected)node=await get('https://nodejs.org/dist/'+nodeVersion+'/win-x64/node.exe');if(hash(node)!==expected)throw Error('Node runtime checksum mismatch');fs.writeFileSync(path.join(runtime,'node.exe'),node);
+const license=await get('https://raw.githubusercontent.com/nodejs/node/'+nodeVersion+'/LICENSE');if(!license.toString().includes('Copyright Node.js contributors'))throw Error('Node license missing');fs.writeFileSync(path.join(runtime,'NODE-LICENSE.txt'),license);
+const notices=path.join(runtime,'licenses');fs.mkdirSync(notices,{recursive:true});
+for(const file of ['LGPL-2.1-or-later.txt','LGPL-3.0-or-later.txt','GPL-3.0-or-later.txt'])fs.copyFileSync(path.join(root,'licenses',file),path.join(notices,file));
+fs.copyFileSync(path.join(root,'node_modules/@img/sharp-win32-x64/README.md'),path.join(notices,'SHARP-WINDOWS-THIRD-PARTY.md'));
+fs.copyFileSync(path.join(root,'node_modules/@img/sharp-win32-x64/versions.json'),path.join(notices,'SHARP-NATIVE-VERSIONS.json'));
+fs.copyFileSync(path.join(root,'DEPENDENCY-SOURCES.md'),path.join(notices,'DEPENDENCY-SOURCES.md'));
+fs.writeFileSync(path.join(runtime,'runtime.json'),JSON.stringify({version:nodeVersion,architecture:'win-x64',sha256:expected,source:'https://nodejs.org/dist/'+nodeVersion+'/win-x64/node.exe'},null,2));
+const csc=path.join(process.env.WINDIR||'C:\\Windows','Microsoft.NET/Framework64/v4.0.30319/csc.exe');
+for(const exe of ['启动豆序.exe','停止豆序.exe'])run(csc,['/nologo','/target:winexe','/optimize+','/codepage:65001','/reference:System.Windows.Forms.dll','/out:'+path.join(stage,exe),path.join(root,'scripts/portable-launcher.cs')]);
+fs.writeFileSync(path.join(stage,'使用说明.txt'),'豆序 Windows 免安装版\r\n\r\n1. 把压缩包完整解压到一个文件夹。\r\n2. 双击“启动豆序.exe”，会自动打开浏览器。\r\n3. 用完在本地设置中点“停止并退出豆序”，或双击“停止豆序.exe”。\r\n\r\n不需要安装Node.js，不需要管理员权限；制图、编辑、保存与导出无需联网。\r\n作品、库存与照片在data文件夹。移动程序时请整体移动文件夹；升级前先停止程序并备份data。\r\n自动AI抠图需另装可选模型或配置自己的API/本机Agent；手动抠图和外围底色移除直接可用。\r\n适用于Windows 10/11 64位电脑。运行时及第三方依赖许可证均保留在包内。\r\n','utf8');
+fs.copyFileSync(path.join(root,'LICENSE'),path.join(stage,'LICENSE'));
+const zip=path.join(dist,name+'.zip');env.DOUXU_PACKAGE_SOURCE=stage;env.DOUXU_PACKAGE_ZIP=zip;
+run('powershell.exe',['-NoProfile','-Command',"Compress-Archive -LiteralPath $env:DOUXU_PACKAGE_SOURCE -DestinationPath $env:DOUXU_PACKAGE_ZIP -CompressionLevel Optimal"]);
+const digest=hash(fs.readFileSync(zip));fs.writeFileSync(zip+'.sha256',digest+'  '+path.basename(zip)+'\n');console.log(JSON.stringify({zip,bytes:fs.statSync(zip).size,sha256:digest}));

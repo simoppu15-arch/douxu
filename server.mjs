@@ -16,6 +16,7 @@ import {printPdf} from './print-pdf.mjs';
 import {removeBackground,removalConfig} from './background.mjs';
 
 export const ROOT=path.dirname(fileURLToPath(import.meta.url));
+const VERSION=JSON.parse(fs.readFileSync(path.join(ROOT,'package.json'),'utf8')).version;
 export const DATA=path.resolve(process.env.DOUXU_DATA_DIR||path.join(ROOT,'data'));
 const FILES=path.join(DATA,'files');fs.mkdirSync(FILES,{recursive:true});
 const db=new DatabaseSync(path.join(DATA,'workspace.sqlite'));
@@ -73,8 +74,9 @@ async function agentGenerate(b){
 }
 
 async function handle(req,res,url){const r=url.pathname,m=req.method;
- if(r==='/api/health')return json(res,{ok:true,mode:'local-open-source',version:'2.0.0'});
- if(r==='/api/config'&&m==='GET')return json(res,{dataDirectory:DATA,removalBackend:removalConfig(ROOT).backend});
+ if(r==='/api/health')return json(res,{ok:true,mode:'local-open-source',version:VERSION});
+ if(r==='/api/config'&&m==='GET')return json(res,{dataDirectory:DATA,removalBackend:removalConfig(ROOT).backend,portable:process.env.DOUXU_PORTABLE==='1'});
+ if(r==='/api/shutdown'&&m==='POST'&&process.env.DOUXU_PORTABLE==='1'){json(res,{ok:true});setImmediate(()=>server.emit('portable-stop'));return}
  if(r==='/api/agent/capabilities'&&m==='GET')return json(res,{version:1,operations:{upload:'POST /api/assets (image bytes)',generate:'POST /api/agent/generate (assetId,w,h,paletteId,maxColors)',projects:'GET /api/projects',backgroundRemoval:'POST /api/jobs (assetId,action:remove,preset:original)',job:'GET /api/jobs/:id',export:'GET /api/projects/:id/export?format=png|svg|csv|json|pdf'},network:'loopback only; no shell execution'});
  if(r==='/api/catalog'&&m==='GET'){const ps=all('SELECT body FROM palettes').map(x=>JSON.parse(x.body)),ts=all('SELECT body FROM templates').map(x=>JSON.parse(x.body));const preferred=url.searchParams.get('palette')||ps[0].id;return json(res,{palettes:ps.map(p=>({...p,...(url.searchParams.get('lite')==='1'&&p.id!==preferred?{colors:[]}:{}),assetVersion:'local'})),templates:await Promise.all(ts.map(async t=>{const {grid,palette,...meta}=t;return {...meta,preview:await preview(t)}}))})}
  if(r.startsWith('/api/palettes/')&&m==='GET')return json(res,{palette:palette(decodeURIComponent(r.slice(14)))});
@@ -114,3 +116,4 @@ const server=http.createServer(async(req,res)=>{try{
 const port=Number(process.env.DOUXU_PORT||4380);server.listen(port,'127.0.0.1',()=>console.log('豆序本地工作台：http://127.0.0.1:'+server.address().port));
 server.on('error',e=>{console.error(e.code==='EADDRINUSE'?'端口已被占用，请关闭重复启动的豆序，或用 DOUXU_PORT 指定其他端口。':e.message);db.close();process.exitCode=1});
 function stop(){server.close(()=>{db.close();process.exit(0)});setTimeout(()=>process.exit(0),3000).unref()}process.on('SIGINT',stop);process.on('SIGTERM',stop);
+export {server,stop};

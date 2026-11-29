@@ -1,0 +1,45 @@
+name: Windows portable release
+on:
+  workflow_dispatch:
+jobs:
+  package:
+    runs-on: windows-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24.16.0
+          cache: npm
+      - run: npm ci
+      - run: npm run check
+      - run: npm test
+      - run: npm run build:portable
+      - name: Verify the extracted distribution without system Node.js
+        shell: pwsh
+        run: |
+          $version = (Get-Content package.json | ConvertFrom-Json).version
+          $zip = "dist/douxu-$version-windows-x64.zip"
+          Expand-Archive -LiteralPath $zip -DestinationPath .cache/portable-smoke
+          node scripts/smoke-portable.mjs ".cache/portable-smoke/douxu-$version-windows-x64"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: douxu-windows-x64
+          path: |
+            dist/*.zip
+            dist/*.sha256
+      - name: Publish verified portable ZIP
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $version = (Get-Content package.json | ConvertFrom-Json).version
+          $tag = "v$version"
+          gh release view $tag *> $null
+          if ($LASTEXITCODE -ne 0) {
+            gh release create $tag --target $env:GITHUB_SHA --title "豆序 $version · Windows 免安装版" --notes-file PORTABLE.md
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          }
+          gh release upload $tag "dist/douxu-$version-windows-x64.zip" "dist/douxu-$version-windows-x64.zip.sha256" --clobber
+          exit $LASTEXITCODE
