@@ -1,0 +1,8 @@
+{
+  "removal": {
+    "backend": "local",
+    "endpoint": "",
+    "apiKeyEnv": "DOUXU_REMOVE_API_KEY",
+    "timeoutMs": 180000
+  }
+}
